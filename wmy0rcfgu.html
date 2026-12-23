@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Cyber Dodge</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body {
+    background: #090d16;
+    color: #fff;
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  #ui {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 1.2rem;
+    font-weight: bold;
+    pointer-events: none;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 13, 22, 0.85);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 20px;
+  }
+  h1 {
+    font-size: 2.2rem;
+    color: #38bdf8;
+    margin-bottom: 10px;
+    text-shadow: 0 0 15px rgba(56, 189, 248, 0.5);
+  }
+  p { color: #cbd5e1; margin-bottom: 24px; font-size: 1rem; }
+  button {
+    background: linear-gradient(135deg, #38bdf8, #6366f1);
+    color: #fff;
+    border: none;
+    padding: 14px 36px;
+    font-size: 1.2rem;
+    font-weight: bold;
+    border-radius: 50px;
+    cursor: pointer;
+    box-shadow: 0 8px 25px rgba(56, 189, 248, 0.4);
+  }
+  button:active { transform: scale(0.95); }
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div>คะแนน: <span id="score">0</span></div>
+  <div>สูงสุด: <span id="best">0</span></div>
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="overlay">
+  <h1 id="title">🚀 CYBER DODGE</h1>
+  <p id="desc">ลากนิ้วเพื่อบังคับยาน<br>หลบอุกกาบาตแดง และเก็บดาวเหลือง</p>
+  <button onclick="startGame()">เริ่มเกม</button>
+</div>
+
+<script>
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const overlay = document.getElementById('overlay');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+
+  let w, h, animId;
+  let score = 0;
+  let best = localStorage.getItem('cyberDodgeBest') || 0;
+  bestEl.innerText = best;
+
+  let player = { x: 0, y: 0, r: 16 };
+  let items = [];
+  let running = false;
+  let frame = 0;
+
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function movePlayer(clientX, clientY) {
+    if (!running) return;
+    player.x = Math.max(player.r, Math.min(w - player.r, clientX));
+    player.y = Math.max(player.r, Math.min(h - player.r, clientY - 30));
+  }
+
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    movePlayer(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: false });
+
+  canvas.addEventListener('mousemove', e => {
+    if (e.buttons === 1) movePlayer(e.clientX, e.clientY);
+  });
+
+  function startGame() {
+    score = 0;
+    frame = 0;
+    items = [];
+    player.x = w / 2;
+    player.y = h * 0.75;
+    scoreEl.innerText = 0;
+    overlay.style.display = 'none';
+    running = true;
+    loop();
+  }
+
+  function gameOver() {
+    running = false;
+    cancelAnimationFrame(animId);
+    if (score > best) {
+      best = score;
+      localStorage.setItem('cyberDodgeBest', best);
+      bestEl.innerText = best;
+    }
+    document.getElementById('title').innerText = '💥 จบเกม!';
+    document.getElementById('desc').innerHTML = `คุณทำได้ <b>${score}</b> คะแนน`;
+    overlay.style.display = 'flex';
+  }
+
+  function loop() {
+    if (!running) return;
+    ctx.fillStyle = 'rgba(9, 13, 22, 0.35)';
+    ctx.fillRect(0, 0, w, h);
+
+    frame++;
+    let speed = 4 + Math.min(8, score / 150);
+
+    if (frame % Math.max(12, 28 - Math.floor(score / 100)) === 0) {
+      let isStar = Math.random() < 0.25;
+      items.push({
+        x: Math.random() * (w - 30) + 15,
+        y: -20,
+        r: isStar ? 12 : Math.random() * 12 + 12,
+        type: isStar ? 'star' : 'rock',
+        vy: speed + Math.random() * 2
+      });
+    }
+
+    // วาดยานผู้เล่น
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.shadowColor = '#38bdf8';
+    ctx.shadowBlur = 15;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // อัปเดตและวาดวัตถุ
+    for (let i = items.length - 1; i >= 0; i--) {
+      let it = items[i];
+      it.y += it.vy;
+
+      ctx.beginPath();
+      ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2);
+      ctx.fillStyle = it.type === 'star' ? '#facc15' : '#ef4444';
+      ctx.fill();
+
+      let dist = Math.hypot(player.x - it.x, player.y - it.y);
+      if (dist < player.r + it.r - 3) {
+        if (it.type === 'star') {
+          score += 50;
+          scoreEl.innerText = score;
+          items.splice(i, 1);
+          continue;
+        } else {
+          return gameOver();
+        }
+      }
+
+      if (it.y > h + 30) {
+        items.splice(i, 1);
+        if (it.type === 'rock') {
+          score += 10;
+          scoreEl.innerText = score;
+        }
+      }
+    }
+
+    animId = requestAnimationFrame(loop);
+  }
+</script>
+</body>
+</html>
